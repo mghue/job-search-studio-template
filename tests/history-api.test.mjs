@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import ts from 'typescript';
+const db=new DatabaseSync(':memory:');
+for(const f of readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8'));
+globalThis.__historyDB={prepare(sql){const statement=db.prepare(sql);return {bind(...v){return {async first(){return statement.get(...v)??null},async all(){return {results:statement.all(...v)}}}}}}};
+const compile=s=>ts.transpileModule(s,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const url=s=>'data:text/javascript;base64,'+Buffer.from(compile(s)).toString('base64');
+const storage=url('export function database(){return globalThis.__historyDB} export function failure(e){throw e}');
+const {GET}=await import(url(readFileSync(new URL('../app/api/career/history/route.ts',import.meta.url),'utf8').replace('"../../../../lib/job-data"',JSON.stringify(storage))));
+const insert=db.prepare('INSERT INTO career_revisions(revision,data,updated_at) VALUES(?,?,?)');
+insert.run(1,JSON.stringify({drafts:[]}), '2026-10-07T12:00:00Z');
+insert.run(2,JSON.stringify({drafts:[{id:'selected',name:'AV role',resume:'Original resume',letter:'Original letter'},{id:'other',name:'Other',resume:'Other candidate document',letter:''}]}),'2026-10-08T12:00:00Z');
+insert.run(3,JSON.stringify({drafts:[{id:'selected',name:'AV role',resume:'Updated resume',letter:'Updated letter'}]}),'2026-10-08T13:00:00Z');
+const get=query=>GET(new Request('https://example.test/api/career/history'+query));
+test('history lists revisions containing the chosen application and returns only its documents',async()=>{
+ const list=await (await get('?draft=selected')).json();assert.deepEqual(list.versions.map(v=>v.revision),[3,2]);
+ const snapshot=await (await get('?draft=selected&revision=2')).json();assert.equal(snapshot.resume,'Original resume');assert.equal(snapshot.letter,'Original letter');assert.equal(snapshot.revision,2);assert.equal(snapshot.workspace,undefined);assert.doesNotMatch(JSON.stringify(snapshot),/Other candidate document/);
+ assert.equal((await get('?draft=selected&revision=1')).status,404);
+ assert.equal((await get('?draft=selected&revision=-1')).status,400);
+ assert.equal((await get('?revision=2')).status,400);
+ assert.equal((await get('?draft=selected&revision=999')).status,404);
+});
+test('history hydrates split document versions without exposing the workspace',async()=>{
+ insert.run(4,JSON.stringify({documentStorage:'split-v1',drafts:[{id:'selected',name:'AV role',resume:'',letter:''}]}),'2026-10-08T14:00:00Z');
+ db.prepare('INSERT INTO application_document_versions(draft_id,revision,name,job_description,resume,letter,updated_at) VALUES(?,?,?,?,?,?,?)').run('selected',4,'AV role','Complete posting','Split resume','Split letter','2026-10-08T14:00:00Z');
+ const snapshot=await (await get('?draft=selected&revision=4')).json();assert.equal(snapshot.resume,'Split resume');assert.equal(snapshot.letter,'Split letter');assert.equal(snapshot.workspace,undefined);
+});
