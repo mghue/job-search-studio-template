@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 import {WorkflowNav} from "../../components/studio-workflow";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, BookOpen, Check, Plus, RefreshCw, Search, Target } from "lucide-react";
 import type { ApplicationDraft, CareerWorkspace } from "../../lib/career";
 import type { Lead } from "../../lib/job-data";
@@ -55,7 +56,8 @@ export default function SkillsPage() {
     } catch(e) { setError(e instanceof Error ? e.message : "Could not load your skills."); }
     finally { lock.current=false; setBusy(false); }
   }
-  useEffect(()=>{void load();},[]);
+  const loadInitially=useEffectEvent(()=>{void load();});
+  useEffect(()=>{const frame=requestAnimationFrame(()=>loadInitially());return()=>cancelAnimationFrame(frame);},[]);
   useEffect(()=>{if(!unsaved && !busy)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);},[unsaved,busy]);
   async function persist(next: CareerWorkspace, baseRevision=revision, refreshAnalysis=true) {
     const saved = await json<{revision:number}>(await fetch("/api/career", {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({workspace:next,revision:baseRevision})}));
@@ -122,7 +124,7 @@ export default function SkillsPage() {
   const companies=[...new Set(rows.flatMap(r=>r.occurrences.map(o=>o.company)))].sort();
 
   return <><WorkflowNav active="evidence"/><main className="career-app gaps-app">
-    <header className="gaps-header"><nav aria-label="Workspace"><a href="/" onClick={guardNavigation}><ArrowLeft size={16}/> Job board</a><a href="/career" onClick={guardNavigation}><BookOpen size={16}/> Career wiki</a><a href="/review" onClick={guardNavigation}>Application review <ArrowUpRight size={16}/></a></nav><button className="button outline" disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/> Refresh</button></header>
+    <header className="gaps-header"><nav aria-label="Workspace"><Link href="/" onClick={guardNavigation}><ArrowLeft size={16}/> Job board</Link><a href="/career" onClick={guardNavigation}><BookOpen size={16}/> Career wiki</a><a href="/review" onClick={guardNavigation}>Application review <ArrowUpRight size={16}/></a></nav><button className="button outline" disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/> Refresh</button></header>
     <div className="gaps-title"><span className="eyebrow">YOUR EXPERIENCE, CONNECTED</span><h1>Close the skills gaps.</h1><p>See what your target jobs mention, capture experience you already have, and bring the right details into each resume.</p></div>
     {error && <div className="career-message error" role="alert">{error}</div>}
     {notice && <div className="career-message" role="status">{notice}</div>}

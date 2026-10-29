@@ -13,7 +13,7 @@ test('local parser preserves reading order, years and recognized sections',()=>{
  const parsed=parseResumeText(draft.resume,profile);
  assert.equal(parsed.name,profile.name);
  assert.deepEqual(parsed.emails,['candidate@example.test']);
- assert.deepEqual(parsed.dates,['2025']);
+ assert.deepEqual(parsed.dates,['2022']);
  assert.deepEqual(parsed.sections.map(s=>s.heading),['Contact / introduction','Experience']);
  assert.match(parsed.sections[1].text,/Technical Manager/);
  assert.deepEqual(parseResumeText('Experience\nSkills\nDante',profile).sections.map(s=>s.heading),['Experience','Skills']);

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect,useRef,useState } from "react";
+import { useEffect, useEffectEvent,useRef,useState } from "react";
 type Target={id:string;company:string;role:string;ready:boolean;hasResume:boolean;generatedAt:string|null;status:string};
 type Connection={configured:boolean;models:{id:string;name:string}[];defaultModel:string;error?:string};
 type Outcome={id:string;role:string;ok:boolean;message:string;analysis?:string;gaps?:string[]};
@@ -9,7 +9,8 @@ export function ClaudeSearchPartner({onSearchComplete}:{onSearchComplete:()=>voi
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState<"search"|"resumes"|null>(null),[instruction,setInstruction]=useState(""),[error,setError]=useState(""),[summary,setSummary]=useState(""),[outcomes,setOutcomes]=useState<Outcome[]>([]),[activeRole,setActiveRole]=useState(""),[skipped,setSkipped]=useState<{title:string;url:string;reason:string}[]>([]);
   const busyRef=useRef(false),stopRef=useRef(false);
   async function load(){setLoading(true);setError("");try{const results=await Promise.allSettled([fetch("/api/claude/resume",{cache:"no-store"}).then(r=>read<Connection>(r)),fetch("/api/claude/resume/batch",{cache:"no-store"}).then(r=>read<{revision:number;drafts:Target[]}>(r))]);const [c,b]=results;if(c.status==="fulfilled"){const models=Array.isArray(c.value.models)?c.value.models:[];setConnection({...c.value,models});setModel(current=>models.some(m=>m.id===current)?current:c.value.defaultModel || "");}if(b.status==="fulfilled"){setTargets(b.value.drafts);setRevision(b.value.revision);setSelected(b.value.drafts.filter(d=>d.ready).map(d=>d.id));}const rejected=results.find(r=>r.status==="rejected");if(rejected?.status==="rejected")throw rejected.reason;}catch(e){setError(e instanceof Error?e.message:"Could not connect.");}finally{setLoading(false);}}
-  useEffect(()=>{void load();return()=>{stopRef.current=true;};},[]);
+  const loadInitially=useEffectEvent(()=>{void load();});
+  useEffect(()=>{const frame=requestAnimationFrame(()=>loadInitially());return()=>{cancelAnimationFrame(frame);stopRef.current=true;};},[]);
   useEffect(()=>{if(!busy)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);},[busy]);
   async function search(){if(busyRef.current || !model)return;busyRef.current=true;setBusy("search");setError("");setSummary("");setSkipped([]);try{const data=await read<{summary:string;skipped:{title:string;url:string;reason:string}[]}>(await fetch("/api/claude/search",{method:"POST",headers:{"Content-Type":"application/json","X-Stream-Response":"1"},body:JSON.stringify({model,instruction})}));setSummary(data.summary);setSkipped(data.skipped);onSearchComplete();}catch(e){setError(e instanceof Error?e.message:"Search failed.");onSearchComplete();}finally{busyRef.current=false;setBusy(null);}}
   async function generate(ids=selected){if(busyRef.current || !model || !ids.length)return;busyRef.current=true;stopRef.current=false;setBusy("resumes");setError("");setOutcomes([]);let nextRevision=revision;

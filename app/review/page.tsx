@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ApplicationDraft, CareerWorkspace } from "../../lib/career";
 import type { Lead } from "../../lib/job-data";
 import { CareerDocumentPreview } from "../../components/career-requirements";
@@ -51,7 +52,7 @@ export default function ReviewPage() {
 
   useEffect(() => {
     try { const savedTheme = localStorage.getItem("job-studio-theme"); if (savedTheme === "dark" || savedTheme === "light") { document.documentElement.dataset.theme = savedTheme; document.documentElement.style.colorScheme = savedTheme; } } catch { /* Retain the layout's device-based theme when storage is unavailable. */ }
-    try { setHighlightSkills(localStorage.getItem("job-studio-highlight-skills") === "true"); } catch { /* The toggle works without browser storage. */ }
+    const highlightFrame=requestAnimationFrame(()=>{try { setHighlightSkills(localStorage.getItem("job-studio-highlight-skills") === "true"); } catch { /* The toggle works without browser storage. */ }});
     Promise.all([fetch("/api/career", {cache:"no-store"}), fetch("/api/leads", {cache:"no-store"}).catch(() => null)])
       .then(async ([a,b]) => {
         if (!a.ok) throw new Error("Could not load your review workspace. Reload to try again.");
@@ -65,13 +66,14 @@ export default function ReviewPage() {
         setLeadId(requestedLead || selected?.leadId || ""); setDraftId(selected?.id || "");
         if ((requestedDraft && !selected) || (requestedLead && !jobs.leads.some((l: Lead) => l.id === requestedLead))) setError("This saved job or draft could not be found. Choose another below.");
       }).catch(e => setError(e.message));
+    return()=>cancelAnimationFrame(highlightFrame);
   }, []);
   useEffect(() => {
     const guard = (e: BeforeUnloadEvent) => { if (dirty || feedback.trim() || evidenceTitle.trim() || evidenceBody.trim()) { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard);
   }, [dirty, feedback, evidenceTitle, evidenceBody]);
 
-  useEffect(() => {
+  const hydrateCustomTerms=useEffectEvent(() => {
     if (!draftId) return;
     try {
       const saved = draft?.customTerms ?? JSON.parse(localStorage.getItem(`job-studio-skill-terms:${draftId}`) || "[]");
@@ -79,14 +81,16 @@ export default function ReviewPage() {
       setCustomTerms(labels);
       if(draft && !draft.customTerms && labels.length)update({customTerms:labels});
     } catch { setCustomTerms([]); }
-  }, [draftId]);
-  useEffect(()=>{
+  });
+  useEffect(()=>{const frame=requestAnimationFrame(()=>hydrateCustomTerms());return()=>cancelAnimationFrame(frame);},[draftId]);
+  const hydrateRecovery=useEffectEvent(()=>{
     if(!draft)return;
     const key=`job-studio-recovery:${draft.id}`;
     try{const cached=parseDraftRecovery(localStorage.getItem(key),draft.id);setRecovery(cached && recoveryHasChanges(cached,draft)?cached:null);}
     catch{setRecovery(null);}
     setRecoveryKey(key);
-  },[draftId]);
+  });
+  useEffect(()=>{const frame=requestAnimationFrame(()=>hydrateRecovery());return()=>cancelAnimationFrame(frame);},[draftId]);
   useEffect(()=>{
     if(!draft || recovery || recoveryKey!==`job-studio-recovery:${draft.id}`)return;
     const timer=setTimeout(()=>{
@@ -181,7 +185,7 @@ export default function ReviewPage() {
     const isDraft = value.startsWith("draft:"); const id = value.slice(value.indexOf(":") + 1);
     const selected = workspace.drafts.find(d => isDraft ? d.id === id : d.leadId === id);
     // Reload rather than reusing unsaved state when changing jobs.
-    window.location.href = `/review?${isDraft ? "draft" : "lead"}=${encodeURIComponent(isDraft ? id : selected?.leadId || id)}`;
+    window.location.assign(`/review?${isDraft ? "draft" : "lead"}=${encodeURIComponent(isDraft ? id : selected?.leadId || id)}`);
   }
   async function create() {
     if (!workspace || !lead) return;
@@ -237,7 +241,7 @@ export default function ReviewPage() {
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href=url; a.download="application-review-backup.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <><WorkflowNav active="review"/><main className="career-app review-app">
-    <header className="review-header"><div><a href="/">← Job board</a><span> / </span><a href="/career">Career wiki</a><span> / </span><a href="/applications">Planner</a><span> / </span><a href="/skills">Skills gaps</a><p className="eyebrow">APPLICATION REVIEW</p><h1>Compare. Refine. Make it yours.</h1><p>Read the full posting alongside your resume. Copy the text into Google Docs for your final formatting.</p></div><button className="button dark" disabled={!dirty || saving || importing} onClick={()=>void save()}>{saving ? "Saving…" : dirty ? "Save changes" : workspace ? "Saved workspace" : "Loading…"}</button></header>
+    <header className="review-header"><div><Link href="/">← Job board</Link><span> / </span><a href="/career">Career wiki</a><span> / </span><a href="/applications">Planner</a><span> / </span><a href="/skills">Skills gaps</a><p className="eyebrow">APPLICATION REVIEW</p><h1>Compare. Refine. Make it yours.</h1><p>Read the full posting alongside your resume. Copy the text into Google Docs for your final formatting.</p></div><button className="button dark" disabled={!dirty || saving || importing} onClick={()=>void save()}>{saving ? "Saving…" : dirty ? "Save changes" : workspace ? "Saved workspace" : "Loading…"}</button></header>
     {error && <div className="career-message error" role="alert">{error} {workspace && <button onClick={backup}>Download backup</button>}</div>}
     {notice && <div className="career-message" role="status">{notice}</div>}
     {recovery && <section className="browser-recovery" role="status"><h2>Unsaved text recovered from this browser</h2><p>Captured {new Date(recovery.capturedAt).toLocaleString()} from workspace revision {recovery.baseRevision}. Restoring merges document text and pending notes into this application for review; newer career evidence stays intact.</p><button className="button dark" onClick={restoreRecovery} disabled={saving}>Restore for review</button><button className="button outline" onClick={discardRecovery} disabled={saving}>Discard browser recovery</button></section>}
@@ -256,7 +260,7 @@ export default function ReviewPage() {
           {draft.resume.trim() && resumeBasisStatus !== "missing-posting" && <button type="button" className="button outline" onClick={confirmResumeBasis}>Confirm I reviewed this resume against the current posting</button>}
           <small>This records the posting version only. It does not claim an AI or model review.</small>
         </div>}
-        <div className="review-scroll review-paper" tabIndex={0} role="region" aria-label="Resume reading pane">{editResume ? <div className="review-editor"><label>Resume text<textarea maxLength={20000} value={draft.resume} onChange={e=>update({resume:e.target.value,status:"In review"})} placeholder="Add the tailored resume for this role."/></label></div> : draft.resume ? <CareerDocumentPreview text={draft.resume} skillComparison={highlightSkills ? skillComparison : []}/> : <div className="review-empty"><p>No tailored resume has been saved for this role. Ask me to prepare it from the job description and your career wiki.</p><button className="button outline" onClick={()=>setEditResume(true)}>Add resume text</button></div>}</div>
+        <div className="review-scroll review-paper" tabIndex={0} role="region" aria-label="Resume reading pane">{editResume ? <div className="review-editor"><label>Resume text<textarea maxLength={20000} value={draft.resume} onChange={e=>update({resume:e.target.value,status:"In review"})} placeholder="Add the tailored resume for this role."/></label></div> : draft.resume ? <CareerDocumentPreview candidateName={workspace.profile.name} text={draft.resume} skillComparison={highlightSkills ? skillComparison : []}/> : <div className="review-empty"><p>No tailored resume has been saved for this role. Ask me to prepare it from the job description and your career wiki.</p><button className="button outline" onClick={()=>setEditResume(true)}>Add resume text</button></div>}</div>
       </section>
     </div>
     <div id="review-tools" className="review-tools-anchor"/>

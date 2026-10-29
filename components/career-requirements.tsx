@@ -31,12 +31,13 @@ export function CareerRequirements({ draft, entries, name, update, copy }: {draf
   </article>)}</div>
  </section>;
 }
-export function CareerDocumentPreview({text,skillComparison=[]}:{text:string;skillComparison?:SkillComparison[]}) {
+export function CareerDocumentPreview({text,candidateName="",skillComparison=[]}:{text:string;candidateName?:string;skillComparison?:SkillComparison[]}) {
+ const normalizedName=candidateName.trim().toLocaleLowerCase();
+ const isCandidateName=(line:string)=>!!normalizedName && line.toLocaleLowerCase()===normalizedName;
  const pages:string[][]=[[]];
- const candidateName=text.split("\n").map(line=>line.trim()).find(Boolean) || "";
  for(const raw of text.split("\n")) {
   const line=raw.trim(); if(!line)continue;
-  if(line===candidateName && pages[pages.length-1].length) pages.push([line]);
+  if(isCandidateName(line) && pages[pages.length-1].length) pages.push([line]);
   else pages[pages.length-1].push(line);
  }
  const date=/\|.*(?:19|20)\d{2}.*(?:Present|(?:19|20)\d{2})/;
@@ -51,10 +52,10 @@ export function CareerDocumentPreview({text,skillComparison=[]}:{text:string;ski
   const nodes:ReactNode[]=[];
   for(let i=0;i<lines.length;i++) {
    const line=lines[i];
-   if(i===0 && line===candidateName) {nodes.push(page===0 ? <h1 key={i}>{line}</h1> : <div className="resume-continuation" aria-hidden="true" key={i}>{line}</div>);continue;}
+   if(i===0 && isCandidateName(line)) {nodes.push(page===0 ? <h1 key={i}>{line}</h1> : <div className="resume-continuation" aria-hidden="true" key={i}>{line}</div>);continue;}
    if(i===1 && page===0 && /^[A-Z &/|,0-9–-]+$/.test(line)) {nodes.push(<p className="resume-tagline" key={i}>{marked(line)}</p>);continue;}
    if(atsHeading(line) || (/^[A-Z &/|→,0-9–-]+$/.test(line) && line.length<110)) {nodes.push(<h2 key={i}>{marked(line)}</h2>);continue;}
-   if(!atsHeading(line) && !/^[•-] /.test(line) && !line.includes(":") && date.test(lines[i+2] || "")) {
+   if(!atsHeading(line) && !/^[•-] /.test(line) && !line.includes(":") && !!lines[i+1] && date.test(lines[i+2] || "")) {
     nodes.push(<header className="resume-employment-header" key={i}><h3>{marked(line)}</h3><p className="resume-role">{marked(lines[i+1])}</p><p className="resume-date">{lines[i+2]}</p></header>);i+=2;continue;
    }
    if(/^[•-] /.test(line)) {

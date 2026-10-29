@@ -99,7 +99,11 @@ test('standardized headings render as semantic headings with safe source text',a
  const previewCode='import {SkillHighlights} from '+JSON.stringify(highlights)+'; import {highlightsForText} from '+JSON.stringify(skills)+'; import {atsHeading} from '+JSON.stringify(ats)+';\n'+source.slice(source.indexOf('export function CareerDocumentPreview'));
  const {CareerDocumentPreview}=await import(compileReact(previewCode));
  const {createElement}=await import('react');const {renderToStaticMarkup}=await import('react-dom/server');
- const html=renderToStaticMarkup(createElement(CareerDocumentPreview,{text:'EXAMPLE CANDIDATE\nSummary\nReal experience\nExperience\n- Managed AV events.\nSkills\nDante <img src=x>'}));
+ const html=renderToStaticMarkup(createElement(CareerDocumentPreview,{candidateName:'Example Candidate',text:'EXAMPLE CANDIDATE\nSummary\nReal experience\nExperience\n- Managed AV events.\nSkills\nDante <img src=x>'}));
+ assert.match(html,/<h1>EXAMPLE CANDIDATE<\/h1>/);
+ const other=renderToStaticMarkup(createElement(CareerDocumentPreview,{candidateName:'Jamie Sample',text:'JAMIE SAMPLE\nSummary\nVerified experience\nJAMIE SAMPLE\nExperience\n- Delivered a project.'}));
+ assert.match(other,/<h1>JAMIE SAMPLE<\/h1>/);assert.match(other,/resume-continuation/);assert.doesNotMatch(other,/EXAMPLE CANDIDATE/);
+ const unnamed=renderToStaticMarkup(createElement(CareerDocumentPreview,{text:'Summary\nNo candidate name supplied.'}));assert.doesNotMatch(unnamed,/<h1>/);
  assert.match(html,/<h2>Summary<\/h2>/);assert.match(html,/<h2>Experience<\/h2>/);assert.match(html,/<h2>Skills<\/h2>/);assert.doesNotMatch(html,/<img/);
 });
 

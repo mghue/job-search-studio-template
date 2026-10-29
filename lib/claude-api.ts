@@ -43,7 +43,7 @@ export async function claudeMessageFetch(url:string,options:RequestInit){
  if(!response.ok || !response.headers.get('Content-Type')?.includes('text/event-stream'))return response;
  if(!response.body)throw new Error('Empty Claude stream.');
  const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',complete=false,total=0;
- const content:Record<string,any>[]=[];const inputs=new Map<number,string>();let stop_reason:string|undefined,usage:Record<string,number>={};
+ const content:(Record<string,unknown> & {text?:string;thinking?:string;signature?:string})[]=[];const inputs=new Map<number,string>();let stop_reason:string|undefined,usage:Record<string,number>={};
  function event(line:string){
   if(!line.startsWith('data:'))return;
   const e=JSON.parse(line.slice(5).trim());
